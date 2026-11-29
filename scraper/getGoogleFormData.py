@@ -92,14 +92,13 @@ def _attendee_identity(value: str) -> str:
     Form respondents commonly write "Someone Example (College 2019)" while
     entering "Someone Example" as the host. These are the same attendee.
     """
-    return re.sub(r"(?:\\s+\\([^()]*\\))+$", "", _normalize(value)).strip()
+    return re.sub(r"(?:\s+\([^()]*\))+$", "", _normalize(value)).strip()
 
 
 def _attendance_names(value: str) -> set[str]:
     """Handle comma, semicolon and newline lists; dedupe annotated names."""
-    return {name for part in re.split(r"[,;\\n\\r]+", value)
+    return {name for part in re.split(r"[,;\n\r]+", value)
             if (name := _attendee_identity(part))}
-
 
 
 def _gathering_identity(record: dict[str, str], season_year: int) -> tuple | None:
