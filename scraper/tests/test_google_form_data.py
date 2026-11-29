@@ -189,6 +189,54 @@ def test_in_person_gatherings_include_host_and_require_four_unique_people(harnes
     assert counts.hokies == 1
 
 
+
+def test_realistic_semicolon_and_newline_gathering_lists(harness):
+    """Fictionalized equivalents of current early-form UAT response formats."""
+    updater, gatherings, _, _, _ = harness
+    gatherings.get_all_values.return_value += [
+        gathering(
+            host="Alex Example",
+            school="Brody Jewish Center - Hillel at the University of Virginia",
+            people=(
+                "Alex Example (College 19); Blair Example (Comm 19); "
+                "Casey Example (88); Dee Example (Parent)"
+            ),
+            venue="Community Center",
+        ),
+        gathering(
+            host="Host Example",
+            school="Hillel at Virginia Tech",
+            people="Rose Example\nDave Example \nJoe Example\nNick Example",
+            venue="Example House",
+        ),
+    ]
+    counts = updater.get_alumni_gatherings()
+    assert (counts.hoos, counts.hokies) == (1, 1)
+
+
+def test_annotated_host_cannot_artificially_reach_four_attendees(harness):
+    updater, gatherings, _, _, _ = harness
+    gatherings.get_all_values.return_value += [
+        gathering(
+            host="Alex Example",
+            people="Alex Example (College 19); Blair Example; Casey Example",
+        ),
+    ]
+    # Three actual people, despite the host having a class-year suffix.
+    assert updater.get_alumni_gatherings().hoos == 0
+
+
+def test_mixed_separators_whitespace_and_class_year_notes():
+    value = (
+        "Alex Example (Alumni 2019); Blair Example (Parent)\n"
+        "Casey Example,\r\nDee Example; ; \n"
+        "ALEX EXAMPLE"
+    )
+    assert forms._attendance_names(value) == {
+        "alex example", "blair example", "casey example", "dee example",
+    }
+
+
 def test_duplicate_identical_gathering_row_is_not_counted_twice(harness):
     updater, gatherings, _, _, _ = harness
     row = gathering()
