@@ -86,10 +86,19 @@ def _in_season(value: str, season_year: int) -> bool:
     return timestamp.year == season_year
 
 
+def _attendee_identity(value: str) -> str:
+    """Remove trailing affiliation/class-year notes from a person's name.
+
+    Form respondents commonly write "Someone Example (College 2019)" while
+    entering "Someone Example" as the host. These are the same attendee.
+    """
+    return re.sub(r"(?:\\s+\\([^()]*\\))+$", "", _normalize(value)).strip()
+
+
 def _attendance_names(value: str) -> set[str]:
-    """Count participants, not affiliation descriptions or blank delimiters."""
-    return {_normalize(name) for name in re.split(r"[,;\n\r]+", value)
-            if _normalize(name)}
+    """Handle comma, semicolon and newline lists; dedupe annotated names."""
+    return {name for part in re.split(r"[,;\\n\\r]+", value)
+            if (name := _attendee_identity(part))}
 
 
 
@@ -107,7 +116,7 @@ def _gathering_identity(record: dict[str, str], season_year: int) -> tuple | Non
         return None
     # The attendee list might already contain the host.
     attendees = _attendance_names(record["attendees"])
-    host = _normalize(record["host"])
+    host = _attendee_identity(record["host"])
     if host:
         attendees.add(host)
     if len(attendees) < 4 or not record["photo"]:
