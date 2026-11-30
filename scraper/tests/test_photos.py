@@ -7,6 +7,8 @@ from unittest.mock import MagicMock
 
 import pytest
 from PIL import Image
+from googleapiclient.errors import HttpError
+from httplib2 import Response
 
 from scraper import getPhotos, photo_approvals as approvals, photo_snapshot as snapshot
 from scraper.tests.test_google_form_data import GATHERING_HEADER, HANUKKAH_HEADER, PHOTO_RELEASE_YES
@@ -280,3 +282,40 @@ def test_actual_hanukkah_release_answer(release, expected):
     result = approvals.read_candidates(rows, fields, category, YEAR)
     assert result == ([approvals.ApprovedPhoto(ID, "vt", category, "Synthetic candles")]
                       if expected else [])
+
+
+@pytest.mark.parametrize(("error", "reason"), [
+    (getPhotos.PhotoRejected("Drive photo size mismatch"), "Drive photo size mismatch"),
+    (HttpError(Response({"status": "403"}), b"private details", uri="https://private.invalid/file"), "Drive HTTP 403"),
+    (HttpError(Response({"status": "404"}), b"private details"), "Drive HTTP 404"),
+    (Image.DecompressionBombError("private details"), "Pillow decompression safety limit"),
+    (OSError("private details"), "image or I/O error"),
+    (RuntimeError("private details"), "unexpected error"),
+])
+def test_rejection_reason_is_sanitized(error, reason):
+    assert getPhotos.rejection_reason(error) == reason
+
+
+def test_oversized_image_reports_pixel_limit(monkeypatch):
+    monkeypatch.setattr(getPhotos, "MAX_PIXELS", 100)
+    with pytest.raises(getPhotos.PhotoRejected, match="exceeds 100 pixel limit"):
+        getPhotos.optimize(image_bytes())
+
+
+def test_rejection_logs_stage_without_private_details(tmp_path, capsys):
+    photos = [
+        approvals.ApprovedPhoto(ID, "uva", "alumni_gatherings", "Private description"),
+        approvals.ApprovedPhoto(OTHER, "vt", "alumni_gatherings", "Private description"),
+    ]
+
+    def download(file_id):
+        if file_id == ID:
+            raise HttpError(Response({"status": "403"}), b"private details", uri="https://private.invalid/file")
+        return b"invalid"
+
+    assert getPhotos.generate(photos, download, tmp_path / "photos", YEAR) == (0, 2)
+    logs = capsys.readouterr().out
+    assert "during download: Drive HTTP 403" in logs
+    assert "during optimization: unrecognized image content" in logs
+    for secret in (ID, OTHER, "Private description", "private details", "private.invalid"):
+        assert secret not in logs
