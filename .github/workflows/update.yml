@@ -21,6 +21,8 @@ on:
         type: boolean
         required: false
         default: false
+  # IMAP poller and Forms triggers dispatch promptly; retain the original
+  # GitHub cron as a best-effort fallback if dispatches are delayed or missed.
   # GitHub cron is UTC. Tick at :02/:07/.../:57 (off the busy hour),
   # with a best-effort last pre-cutoff tick at 00:59 UTC on Dec 8.
   # Year-independent cron is guarded by season.json and the kill switch.

@@ -5,7 +5,7 @@
 ## How it works
 
 1. LGL sends donation notifications (including approved staff forwards) to a dedicated Gmail inbox.
-2. The scheduled Python importer parses unread notifications, deduplicates by LGL Submission ID, and writes verified rows to the **private** season-specific donations Google Sheet.
+2. The always-on IMAP poller detects unread direct/forwarded notifications and dispatches GitHub Actions. The importer then deduplicates by LGL Submission ID and writes verified rows to the **private** season-specific donations Google Sheet.
 3. A second importer counts Hanukkah and alumni-gathering participation from linked Google Forms response Sheets.
 4. The calculator produces `public/assets/csv/results.csv`. GitHub Actions stores the published snapshot on `cwkc-results` and deploys the static site through GitHub Pages.
 5. The same Forms importer prepares explicitly approved, optimized images. The updater publishes scores and photos to the same data branch.
@@ -13,7 +13,7 @@
 
 ### Current production workflow
 
-The email inbox and Forms response Sheets are **data sources, not triggers**. GitHub's schedule drives normal updates; an optional Forms `sheet-change` dispatch can request an earlier run. Both paths execute the **same** update workflow with independently gated scoring and photos. Form-submit triggers also notify photo reviewers when configured.
+The IMAP poller checks for unread notifications every minute and dispatches the existing `sheet-change` GitHub workflow **only when new unread mail appears**. Existing Forms Sheet triggers and GitHub's best-effort five-minute cron also trigger the **same** season-gated scoring and photo publication logic. Form-submit triggers also notify photo reviewers when configured.
 
 ```mermaid
 flowchart TB
@@ -23,8 +23,9 @@ flowchart TB
     end
 
     subgraph updates["GitHub Actions: update.yml"]
-        CRON["Scheduled UTC cron<br/>about every 5 minutes"] --> GATE{"Eastern event window<br/>AND ingestion enabled?"}
-        DISPATCH["Optional sheet-change dispatch"] -.-> GATE
+        POLLER["Always-on IMAP poller<br/>new unread mail only"] --> DISPATCH["sheet-change repository dispatch"]
+        DISPATCH --> GATE{"Eastern event window<br/>AND ingestion enabled?"}
+        CRON["GitHub cron<br/>best-effort fallback"] --> GATE
         GATE -->|No| SKIP["Skip ingestion"]
         GATE -->|Yes| INGEST["Read unread LGL emails<br/>validate + deduplicate"]
         INGEST --> LEDGER["Private donations Sheet<br/>verified batch write + readback"]
@@ -42,10 +43,11 @@ flowchart TB
     REVIEW -.-> APPROVAL
     APPROVAL -.-> DISPATCH
     DISPATCH -.-> PHOTOS["Forms importer: approved photos when enabled"]
-    CRON --> PHOTOS
+    CRON -.-> PHOTOS
     APPROVAL --> PHOTOS
     PHOTOS --> CHANGED
 
+    MAIL --> POLLER
     MAIL --> INGEST
     RESP --> PARTICIPATION
 
@@ -61,9 +63,9 @@ flowchart TB
 
 **Important boundaries:** The update workflow skips scoring outside the configured Eastern-time competition window or while `CWKC_INGESTION_ENABLED` is not `true`. Unread notifications are only acknowledged after the private ledger write is verified. A scoring source error blocks score publication; changed public data is committed to `cwkc-results` rather than to protected `main`. Both Pages deployment paths use attempt-specific artifacts and a bounded readiness check before deploying. The watchdog observes workflow health but does not read private donations. Photo publication is separately enabled with `CWKC_PHOTOS_ENABLED` and is not date-gated; see [photo moderation](docs/photos.md).
 
-`main` is reviewed code and a **zeroed starter CSV**; `cwkc-results` holds the last published scoreboard and approved gallery. The default ingestion is GitHub's **scheduled five-minute update**—no external email poller or always-on machine is required.
+`main` is reviewed code and a **zeroed starter CSV**; `cwkc-results` holds the last published scoreboard and approved gallery. The poller at `scraper/pollEmail.py` must run on an **always-on host**; it dispatches GitHub Actions rather than parsing or acknowledging mail itself. See [Operations](docs/operations.md#run-the-imap-poller).
 
-**2026 event:** November 30, 00:00 EST – December 7, 20:00 EST. The single season config is `public/assets/config/season.json`, using `America/New_York`. GitHub schedules are expressed in UTC, and the Python gate enforces the actual configured instants.
+**2026 event:** November 30, 00:00 EST – December 7, 20:00 EST. The single season config is `public/assets/config/season.json`, using `America/New_York`. The Python gate enforces the exact configured instants; both GitHub cron and the independent scheduled watchdog are best-effort.
 
 ## Documentation
 
@@ -71,7 +73,7 @@ flowchart TB
 - [Development](docs/development.md): run locally, test, make code changes.
 - [Forms and scoring](docs/forms.md): LGL schemas, normalization, participation rules and source access.
 - [Photo moderation](docs/photos.md): upload access, approval notifications, publication and takedown.
-- [Operations](docs/operations.md): credentials, scheduled ingestion, deployment, recovery and launch/cutoff.
+- [Operations](docs/operations.md): poller setup, credentials, deployment, recovery and launch/cutoff.
 - [GitHub issues](https://github.com/msaperst/cwkc-v2/issues): remaining launch tasks, improvements and future work. [2026 launch tracker #41](https://github.com/msaperst/cwkc-v2/issues/41).
 
 ## Quick start (no live credentials)

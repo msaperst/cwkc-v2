@@ -2,7 +2,7 @@
 
 This guide walks an organizing team through **forking CWKC, adapting it for two Hillels, connecting donation and participation sources, and publishing its own scoreboard**.
 
-CWKC is source code, not a hosted fundraising service. It **does not handle payments**: the Hillels own their Little Green Light (LGL) forms, donor financial records, consent and reconciliation. The website is a static GitHub Pages project; Python runs in GitHub Actions to score donations and Google Form responses. The default update mechanism is a **GitHub scheduled workflow**, not a continuously running server or an email-received webhook.
+CWKC is source code, not a hosted fundraising service. It **does not handle payments**: the Hillels own their Little Green Light (LGL) forms, donor financial records, consent and reconciliation. The website is a static GitHub Pages project; Python runs in GitHub Actions to score donations and Google Form responses. The update workflow accepts an **always-on IMAP poller**, Google Forms Sheet triggers, and a retained best-effort GitHub cron fallback.
 
 > **Important limitation:** This is a reproducible *reference implementation*, **not a one-click white-label app**. It currently assumes **exactly two schools**, uses internal `uva` / `vt` codes, and includes CWKC-specific 2026 form fields, categories, year, sheet IDs, names and styles. A new pair of schools must make and test those changes. Start with an organizer-approved scoring and data contract.
 
@@ -55,7 +55,7 @@ For a **two-team** fork, the least disruptive approach is to retain internal `uv
 | `scraper/getGoogleFormData.py` | Participation Sheet IDs, response tab, exact column headers, team-name parsing and eligibility |
 | `scraper/photo_approvals.py`, `public/assets/js/photos.js`, `public/assets/css/photos.css` | Exact affirmative photo-release answer, gallery labels, team branding and photo moderation tests |
 | `public/assets/csv/results.csv` + `public/index.html` + JS/tests | The single-row public CSV schema must agree with every rendered score selector |
-| `public/assets/config/season.json` and two workflow cron schedules | Competition dates/timezone and actual UTC scheduled ticks |
+| `public/assets/config/season.json`, `scraper/pollEmail.py`, and workflow cron | Competition dates/timezone, poller dispatch, and scheduled fallback |
 | `sonar-project.properties` / `package.json` | Your repository's analysis project, metadata, links and branding |
 
 Search for all inherited details before publishing. For example:
@@ -91,7 +91,7 @@ python -m scraper.season_config --write
 python -m scraper.season_config --check
 ~~~
 
-**Separately edit the UTC cron lines** in `.github/workflows/update.yml` and `.github/workflows/watchdog.yml`. The existing crons were written for the **2026 November 30–December 7** window. GitHub's scheduler understands UTC; the Python `contest_window.py` checks the true configured start/end and the independent kill switch. Cron may be delayed or occasionally skipped. Never change dates to bypass the gate during testing.
+**Update** `public/assets/config/season.json` for your season. The importer accepts dispatches from `scraper/pollEmail.py` and Forms triggers, with the original GitHub cron retained as a best-effort fallback. Update UTC schedules in `.github/workflows/update.yml` and `.github/workflows/watchdog.yml` for your event dates. The Python `contest_window.py` still checks the exact configured start/end and independent kill switch. Never change dates to bypass the gate during testing.
 
 ## 5. Create the LGL donation forms and notification emails
 
@@ -121,7 +121,7 @@ Create a dedicated Gmail/Google Workspace inbox controlled by your organizing te
 1. Set up a backup owner, account recovery and 2-Step Verification. For the **current IMAP password-based importer**, create a Google **App Password** if available for your account. Some Google Workspace or security policies may disallow app passwords; **OAuth-based IMAP authentication is not implemented here**.
 2. Confirm IMAP access to `imap.gmail.com`, mailbox `INBOX`, using the **actual Google account login** (`EMAIL_ACCOUNT`) and the app password (`EMAIL_APP_PASSWORD`), not the GCP service-account credentials.
 3. In LGL, direct both schools' notifications to that inbox. If staff forward instead, update `FORWARDER_DOMAINS` and sender/subject checks in `scraper/lgl_forwarding.py`. Forwarding must preserve the original Gmail-style `---------- Forwarded message ---------` header, LGL sender and `New Submission:` subject, form HTML table and source Submission ID. Simple inline summaries or differently formatted forwards may be rejected.
-4. Keep eligible donation notifications **unread until processed**. The scheduled importer searches unread direct LGL mail and unread messages with subject `Fwd: New Submission:`; it marks successfully **verified-and-persisted** messages Seen. Malformed or unconfirmed messages remain for investigation. Do not create a mailbox rule that marks them read before ingestion.
+4. Keep eligible donation notifications **unread until processed**. The GitHub Actions importer searches unread direct LGL mail and unread messages with subject `Fwd: New Submission:`; it marks successfully **verified-and-persisted** messages Seen. Malformed or unconfirmed messages remain for investigation. Do not create a mailbox rule that marks them read before ingestion.
 
 The current importer supports `IMAP_SERVER`, `MAILBOX` and `FROM_FILTER` overrides for local use, but `update.yml` only passes the email account/app-password secrets and relies on default Gmail/sender settings. If you change provider or direct sender, update the workflow environment or the implementation in your fork.
 
@@ -202,11 +202,11 @@ The workflow reconstructs two private credential files from these secrets at run
 
 ## 10. Optional: trigger updates immediately on a Form submission
 
-**You do not need any push integration to run CWKC.** `update.yml` already schedules a complete refresh about every five minutes within its UTC calendar. Both donation inbox and participation response Sheets are polled/read **by the same workflow**. The old local email poller was removed.
+**Run the included `scraper/pollEmail.py` on an always-on host** (see [Operations](operations.md#run-the-imap-poller)). It checks for unread direct/forwarded LGL mail every minute and dispatches **only** when newly unread mail is detected. Unchanged inboxes cause no dispatch; GitHub's existing cron remains the periodic fallback. It sends the existing `sheet-change` repository-dispatch event to `update.yml`. The importer still reads both data sources and processes the score through one season-gated workflow; the poller itself never modifies donation records or acknowledges mail.
 
-For quicker updates when **Google Form responses** arrive, the workflow accepts GitHub `repository_dispatch` with event type `sheet-change`. Use the repository's [bound Apps Script](../scripts/photo-moderation.gs), following [photo moderation setup](photos.md) for the token, existing form-submit and change triggers, optional reviewer emails and prelaunch test. For a fork, adapt the response tab and photo question prefixes to the new forms; retain the two moderation column names. Before kickoff, confirm scoring remains skipped even when photo synchronization is enabled.
+For quicker updates when **Google Form responses** arrive, continue to use the existing GitHub `repository_dispatch` event type `sheet-change`. Use the repository's [bound Apps Script](../scripts/photo-moderation.gs), following [photo moderation setup](photos.md) for the token, existing form-submit and change triggers, optional reviewer emails and prelaunch test. For a fork, adapt the response tab and photo question prefixes to the new forms; retain the two moderation column names. Before kickoff, confirm scoring remains skipped even when photo synchronization is enabled.
 
-Use a token stored only in restricted Script Properties; people with edit rights to the Apps Script project may be able to access or exfiltrate it, so strictly control script editors and rotate the token if access changes. A dispatch arriving before the response sheet is fully updated may see stale data; **the periodic schedule is the correctness fallback**.
+Use a token stored only in restricted Script Properties; people with edit rights to the Apps Script project may be able to access or exfiltrate it, so strictly control script editors and rotate the token if access changes. A dispatch arriving before the response sheet is fully updated may see stale data; **the existing GitHub cron is the periodic fallback**.
 
 References: [Google installable form-submit triggers](https://developers.google.com/apps-script/guides/triggers/installable), [GitHub repository dispatch API](https://docs.github.com/en/rest/repos/repos#create-a-repository-dispatch-event).
 
@@ -256,16 +256,16 @@ Keep `CWKC_INGESTION_ENABLED=false` throughout setup. Use **fictional code fixtu
 
 If a custom scenario needs a **real write** test, use a separate test mailbox, separate test spreadsheet and test fork/environment with invented data. Do not change production event dates or reset genuine payment rows to run a rehearsal.
 
-**At the approved start instant**, after each Hillel's source-of-truth financial review, change `CWKC_INGESTION_ENABLED` to literal `true`. Verify the first actual **`schedule` run** executes `recompute`, persists every accepted LGL Submission ID, updates participation counts, commits any changed CSV to `cwkc-results`, and deploys the corresponding site. A green `check-window` alone does not prove ingestion; GitHub schedule ticks are best effort.
+**At the approved start instant**, after each Hillel's source-of-truth financial review, change `CWKC_INGESTION_ENABLED` to literal `true`. Verify the first actual **`repository_dispatch` run** executes `recompute`, persists every accepted LGL Submission ID, updates participation counts, commits any changed CSV to `cwkc-results`, and deploys the corresponding site. A green `check-window` alone does not prove ingestion; confirm the poller remains running and dispatches on new mail; GitHub cron provides the periodic fallback.
 
-During the event, the scheduled watchdog checks ingestion heartbeat and can open a GitHub issue on failure. Use [Operations](operations.md#pause-recover-close) to stop new processing, reconcile ambiguous messages and retry safely. At the official end instant, the time gate blocks new ingestion and publication; obtain final LGL financial sign-off before declaring results final.
+During the event, the best-effort scheduled watchdog checks ingestion heartbeat and can open a GitHub issue on failure. Use [Operations](operations.md#pause-recover-close) to stop new processing, reconcile ambiguous messages and retry safely. At the official end instant, the time gate blocks new ingestion and publication; obtain final LGL financial sign-off before declaring results final.
 
 ## What this fork does and doesn't give you
 
-**Included today:** two-team static responsive scoreboard, LGL MIME parsing and durable private Sheets ingestion, current-year participation scoring, Eastern/other offset-aware season gates, a protected data branch, scheduled GitHub Actions, Pages publishing, watchdog and synthetic tests.
+**Included today:** two-team static responsive scoreboard, LGL MIME parsing and durable private Sheets ingestion, current-year participation scoring, Eastern/other offset-aware season gates, a protected data branch, poller/Forms/cron-triggered GitHub Actions, Pages publishing, watchdog and synthetic tests.
 
-**You supply and maintain:** LGL payment/form accounts and field mappings, organizational mailbox and IMAP credentials, Google project/service account/Sheets/Forms, optional Apps Script dispatch tokens, domain, authorized branding, source-of-truth financial reconciliation, donor/privacy consent and event operators.
+**You supply and maintain:** LGL payment/form accounts and field mappings, organizational mailbox and IMAP credentials, Google project/service account/Sheets/Forms, an always-on host for the poller, optional Apps Script dispatch tokens, domain, authorized branding, source-of-truth financial reconciliation, donor/privacy consent and event operators.
 
-**Not included as turnkey features:** arbitrary team counts, drag-and-drop scoring or form mapping, automatic migration to other schools, Gmail push notifications, keyless Google auth or guaranteed GitHub cron precision. If you implement changes to generalize these features, track them in your fork's GitHub issues and submit reviewed PRs.
+**Not included as turnkey features:** arbitrary team counts, drag-and-drop scoring or form mapping, automatic migration to other schools, Gmail push notifications, keyless Google auth or guaranteed delivery when both the poller host and GitHub scheduling are unavailable. If you implement changes to generalize these features, track them in your fork's GitHub issues and submit reviewed PRs.
 
 For the current code structure see [Development](development.md); for the established parser/scoring contract see [Forms](forms.md); for live operations see [Operations](operations.md).
