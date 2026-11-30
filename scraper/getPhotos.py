@@ -64,7 +64,9 @@ def optimize(payload: bytes) -> bytes:
     with Image.open(io.BytesIO(payload), formats=["JPEG", "PNG", "WEBP"]) as source:
         if source.width * source.height > MAX_PIXELS:
             raise PhotoRejected(f"Photo exceeds {MAX_PIXELS} pixel limit")
-        if getattr(source, "is_animated", False):
+        # Multi-picture JPEGs (MPO) expose is_animated even for still photos.
+        # Publish only their primary frame, never the auxiliary frames.
+        if getattr(source, "is_animated", False) and source.format != "MPO":
             raise PhotoRejected("Animated photo is unsupported")
         image = ImageOps.exif_transpose(source).convert("RGB")
         image.thumbnail((MAX_SIDE, MAX_SIDE), Image.Resampling.LANCZOS)

@@ -319,3 +319,29 @@ def test_rejection_logs_stage_without_private_details(tmp_path, capsys):
     assert "during optimization: unrecognized image content" in logs
     for secret in (ID, OTHER, "Private description", "private details", "private.invalid"):
         assert secret not in logs
+
+
+def test_multiframe_jpeg_publishes_only_primary_frame():
+    output = io.BytesIO()
+    primary = Image.new("RGB", (24, 12), "red")
+    secondary = Image.new("RGB", (24, 12), "blue")
+    primary.save(output, format="MPO", save_all=True, append_images=[secondary])
+    with Image.open(io.BytesIO(output.getvalue()), formats=["JPEG", "PNG", "WEBP"]) as source:
+        assert source.format == "MPO"
+        assert source.is_animated
+    with Image.open(io.BytesIO(getPhotos.optimize(output.getvalue()))) as result:
+        assert result.format == "JPEG"
+        assert not getattr(result, "is_animated", False)
+        assert result.size == primary.size
+        red, green, blue = result.getpixel((12, 6))
+        assert red > 240 and green < 15 and blue < 15
+        assert not result.getexif()
+
+
+def test_animated_png_still_rejected():
+    output = io.BytesIO()
+    primary = Image.new("RGB", (24, 12), "red")
+    secondary = Image.new("RGB", (24, 12), "blue")
+    primary.save(output, format="PNG", save_all=True, append_images=[secondary])
+    with pytest.raises(getPhotos.PhotoRejected, match="Animated photo is unsupported"):
+        getPhotos.optimize(output.getvalue())
