@@ -1,6 +1,6 @@
 # Operations
 
-CWKC production uses an **always-on IMAP poller** to dispatch the existing GitHub Actions updater, plus Google Forms Sheet-change dispatches. The Hillels own financial reconciliation; the site only reports computed competition scores. Current launch and future tasks live in [GitHub issues](https://github.com/msaperst/cwkc-v2/issues), especially [#41](https://github.com/msaperst/cwkc-v2/issues/41).
+CWKC production uses an **always-on IMAP poller**, Google Forms Sheet-change dispatches, and the existing best-effort GitHub cron as a fallback to trigger the same GitHub Actions updater. The Hillels own financial reconciliation; the site only reports computed competition scores. Current launch and future tasks live in [GitHub issues](https://github.com/msaperst/cwkc-v2/issues), especially [#41](https://github.com/msaperst/cwkc-v2/issues/41).
 
 ## Access and configuration
 
@@ -37,15 +37,15 @@ Use an always-on machine (e.g. a NAS or Linux host) with Python 3.12+. The polle
 3. From the repository root on that host, start `python -m scraper.pollEmail`. Run it under your normal always-on service manager (e.g. systemd with `Restart=always`), not an interactive terminal you will close. **Only one instance should run.**
 4. Verify a `repository_dispatch` run of [Update results from multiple locations](https://github.com/msaperst/cwkc-v2/actions/workflows/update.yml) appears immediately, then approximately every five minutes. The poller also dispatches promptly when new direct or forwarded LGL notifications arrive. Existing Forms triggers remain active.
 
-The GitHub job, not the poller, enforces season dates and `CWKC_INGESTION_ENABLED`. Outside the event window, periodic dispatches will normally skip scoring; stop the service after the event when periodic updates are no longer needed. If the host is offline, Sheets form triggers can still cause updates, but new email donations will wait for the poller or a manual run.
+The GitHub job, not the poller, enforces season dates and `CWKC_INGESTION_ENABLED`. Outside the event window, periodic dispatches will normally skip scoring; stop the service after the event when periodic updates are no longer needed. If the host is offline, Forms triggers and the existing GitHub cron can still cause updates, although GitHub schedules may be delayed or skipped.
 
 ## Season timing and publishing
 
-Canonical dates/timezone are in `public/assets/config/season.json`. For 2026: **Nov 30 00:00 EST – Dec 7 20:00 EST**. The JavaScript countdown displays Eastern dates/times regardless of the viewer's local timezone; the Python ingester compares offset-aware instants. The GitHub watchdog remains scheduled (best effort); the importer is dispatched by the poller and Forms triggers.
+Canonical dates/timezone are in `public/assets/config/season.json`. For 2026: **Nov 30 00:00 EST – Dec 7 20:00 EST**. The JavaScript countdown displays Eastern dates/times regardless of the viewer's local timezone; the Python ingester compares offset-aware instants. The importer is dispatched by the poller, Forms triggers, and the original best-effort GitHub cron. The independent watchdog remains scheduled.
 
 - `main`: reviewed code and a safe, zeroed starter `public/assets/csv/results.csv`.
 - `cwkc-results`: latest published snapshot; website deployments overlay this branch's CSV so code changes cannot reset a live scoreboard.
-- `update.yml`: triggered by `sheet-change` repository dispatch from the IMAP poller and existing Forms Sheet triggers, or by manual dispatch. Combines unread LGL ingestion and participation; only publishes changes. **All score updates still pass the same date/kill-switch gate.**
+- `update.yml`: triggered by `sheet-change` repository dispatch from the IMAP poller and existing Forms Sheet triggers, by the retained five-minute GitHub cron, or manually. Combines unread LGL ingestion and participation; only publishes changes. **All score updates still pass the same date/kill-switch gate.**
 - `update.yml` also synchronizes approved images when `CWKC_PHOTOS_ENABLED=true`, including outside the scoring window. Both snapshots are stored on `cwkc-results`.
 - `deploy.yml`: publishes reviewed static site plus current scores and validated photos. See [photo moderation](photos.md).
 - `watchdog.yml`: attempts a best-effort scheduled ingestion health check twice hourly during the event, creating one operator issue for failures/staleness. It is not the ingestion scheduler.
@@ -72,7 +72,7 @@ attribute for the next season.
 ## During the event
 
 - Inspect the **actual `repository_dispatch` event** and `recompute`/`deploy-results` jobs, not merely a green `check-window` gate. Confirm private Sheet IDs/counts, published CSV and live page match LGL's authoritative totals.
-- A CSV unchanged from the last run can be correct; verify the poller is dispatching every five minutes and the workflow succeeds. The watchdog checks a successful ingestion heartbeat, not merely a new data commit.
+- A CSV unchanged from the last run can be correct; verify the poller or GitHub cron is dispatching and the workflow succeeds. The watchdog checks a successful ingestion heartbeat, not merely a new data commit.
 - Successfully persisted LGL messages are marked Seen. Source IDs dedupe direct/forwarded deliveries; a source-ID collision, malformed form, unreliable Sheets readback, or unconfirmed IMAP acknowledgement blocks incomplete publication.
 - Poller and Forms-triggered `sheet-change` updates share the same season gate; approved photos have an independent flag. Do not run multiple copies of the poller.
 
