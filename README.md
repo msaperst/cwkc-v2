@@ -13,7 +13,7 @@
 
 ### Current production workflow
 
-The IMAP poller checks for unread notifications every minute and dispatches the existing `sheet-change` GitHub workflow when mail arrives, plus a five-minute fallback dispatch even without new mail. The existing Forms Sheet triggers can dispatch that same workflow. Both paths use the **same** season-gated scoring and photo publication logic. Form-submit triggers also notify photo reviewers when configured.
+The IMAP poller checks for unread notifications every minute and dispatches the existing `sheet-change` GitHub workflow when mail arrives, plus a five-minute fallback dispatch even without new mail. The existing Forms Sheet triggers and GitHub's best-effort cron can also trigger the **same** season-gated scoring and photo publication logic. Form-submit triggers also notify photo reviewers when configured.
 
 ```mermaid
 flowchart TB
@@ -25,6 +25,7 @@ flowchart TB
     subgraph updates["GitHub Actions: update.yml"]
         POLLER["Always-on IMAP poller<br/>unread mail + 5-minute heartbeat"] --> DISPATCH["sheet-change repository dispatch"]
         DISPATCH --> GATE{"Eastern event window<br/>AND ingestion enabled?"}
+        CRON["GitHub cron<br/>best-effort fallback"] --> GATE
         GATE -->|No| SKIP["Skip ingestion"]
         GATE -->|Yes| INGEST["Read unread LGL emails<br/>validate + deduplicate"]
         INGEST --> LEDGER["Private donations Sheet<br/>verified batch write + readback"]
@@ -42,6 +43,7 @@ flowchart TB
     REVIEW -.-> APPROVAL
     APPROVAL -.-> DISPATCH
     DISPATCH -.-> PHOTOS["Forms importer: approved photos when enabled"]
+    CRON -.-> PHOTOS
     APPROVAL --> PHOTOS
     PHOTOS --> CHANGED
 
@@ -63,7 +65,7 @@ flowchart TB
 
 `main` is reviewed code and a **zeroed starter CSV**; `cwkc-results` holds the last published scoreboard and approved gallery. The poller at `scraper/pollEmail.py` must run on an **always-on host**; it dispatches GitHub Actions rather than parsing or acknowledging mail itself. See [Operations](docs/operations.md#run-the-imap-poller).
 
-**2026 event:** November 30, 00:00 EST – December 7, 20:00 EST. The single season config is `public/assets/config/season.json`, using `America/New_York`. The Python gate enforces the exact configured instants; the independent scheduled watchdog is best-effort.
+**2026 event:** November 30, 00:00 EST – December 7, 20:00 EST. The single season config is `public/assets/config/season.json`, using `America/New_York`. The Python gate enforces the exact configured instants; both GitHub cron and the independent scheduled watchdog are best-effort.
 
 ## Documentation
 
