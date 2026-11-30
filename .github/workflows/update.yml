@@ -21,15 +21,8 @@ on:
         type: boolean
         required: false
         default: false
-  # GitHub cron is UTC. Tick at :02/:07/.../:57 (off the busy hour),
-  # with a best-effort last pre-cutoff tick at 00:59 UTC on Dec 8.
-  # Year-independent cron is guarded by season.json and the kill switch.
-  schedule:
-    - cron: '2-59/5 * 30 11 *'
-    - cron: '2-59/5 * 1-8 12 *'
-    - cron: '59 0 8 12 *'
-    # Daily moderation/takedown fallback outside event week.
-    - cron: '13 12 * * *'
+  # An always-on IMAP poller and existing Forms Sheet triggers dispatch this
+  # workflow. Never depend on GitHub's best-effort schedule for ingestion.
 
 # Allow an in-flight run to finish, never cancel while it can acknowledge email.
 concurrency:
