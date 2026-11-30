@@ -52,7 +52,9 @@ competition, scheduled recomputation also refreshes photos; a daily fallback
 handles missed changes outside the event window.
 
 Approved JPEG/PNG/WebP uploads (up to 25 MiB and 40 megapixels) are resized to at
-most 1600 pixels and re-encoded as JPEG without original metadata. Only optimized
+most 1600 pixels and re-encoded as JPEG without original metadata. Multi-picture
+JPEG (MPO) uploads use only the primary frame; animated PNG/WebP remain
+unsupported. Only optimized
 images and their public manifest are committed alongside the scoreboard on
 cwkc-results. Every Pages deployment overlays the validated, current-season
 snapshot. Unapproved, revoked or prior-year submissions are omitted. Inaccessible
