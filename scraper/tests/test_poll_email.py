@@ -25,24 +25,36 @@ def test_dispatch_uses_current_workflow_event():
     assert post.call_args.kwargs["timeout"] == 15
 
 
-def test_first_poll_and_periodic_heartbeat_dispatch_even_with_no_mail():
+def test_no_unread_email_means_no_dispatch():
     with (patch.object(poller, "unread_lgl_uids", return_value=frozenset()),
           patch.object(poller, "trigger_github_action") as dispatch):
-        last_uids, tick = poller.poll_once(frozenset(), None, 100)
-        last_uids, tick = poller.poll_once(last_uids, tick, 101)
-        last_uids, tick = poller.poll_once(last_uids, tick, 400)
-    assert tick == 400
-    assert dispatch.call_count == 2
+        state = poller.poll_once(frozenset())
+        state = poller.poll_once(state)
+    assert state == frozenset()
+    dispatch.assert_not_called()
 
 
-def test_new_notification_wakes_immediately_but_same_message_is_throttled():
+def test_new_notification_dispatches_once_even_after_many_polls():
     ids = frozenset({b"7"})
     with (patch.object(poller, "unread_lgl_uids", return_value=ids),
           patch.object(poller, "trigger_github_action") as dispatch):
-        state, tick = poller.poll_once(frozenset(), 100, 120)
-        state, tick = poller.poll_once(state, tick, 180)
+        state = poller.poll_once(frozenset())
+        state = poller.poll_once(state)
+        state = poller.poll_once(state)
     assert state == ids
-    assert tick == 120
+    dispatch.assert_called_once()
+
+
+def test_only_new_uids_trigger_not_messages_marked_read():
+    old = frozenset({b"7", b"8"})
+    with (patch.object(poller, "unread_lgl_uids", side_effect=[
+            frozenset({b"8"}), frozenset({b"8", b"9"})]),
+          patch.object(poller, "trigger_github_action") as dispatch):
+        state = poller.poll_once(old)
+        assert state == frozenset({b"8"})
+        dispatch.assert_not_called()
+        state = poller.poll_once(state)
+    assert state == frozenset({b"8", b"9"})
     dispatch.assert_called_once()
 
 
@@ -51,15 +63,15 @@ def test_failed_dispatch_does_not_advance_state():
     with (patch.object(poller, "unread_lgl_uids", return_value=ids),
           patch.object(poller, "trigger_github_action", side_effect=RuntimeError("fail"))):
         try:
-            poller.poll_once(frozenset(), 100, 120)
+            poller.poll_once(frozenset())
         except RuntimeError:
             pass
         else:
             assert False, "Expected retryable dispatch failure"
     with (patch.object(poller, "unread_lgl_uids", return_value=ids),
           patch.object(poller, "trigger_github_action") as dispatch):
-        state, tick = poller.poll_once(frozenset(), 100, 180)
-    assert (state, tick) == (ids, 180)
+        state = poller.poll_once(frozenset())
+    assert state == ids
     dispatch.assert_called_once()
 
 
