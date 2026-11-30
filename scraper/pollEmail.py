@@ -21,7 +21,6 @@ GITHUB_REPO = os.getenv("GITHUB_REPO", "msaperst/cwkc-v2")
 MAILBOX = os.getenv("MAILBOX", "INBOX")
 FROM_FILTER = os.getenv("FROM_FILTER", "lglforms-submissions@littlegreenlight.com")
 POLL_SECONDS = int(os.getenv("IDLE_TIMEOUT_SECONDS", "60"))
-HEARTBEAT_SECONDS = int(os.getenv("DISPATCH_INTERVAL_SECONDS", "300"))
 
 
 def unread_lgl_uids():
@@ -61,35 +60,30 @@ def trigger_github_action():
         raise RuntimeError(f"GitHub dispatch returned HTTP {response.status_code}")
 
 
-def poll_once(previous_uids, last_dispatch, now):
-    """Dispatch on new unread mail, or at least every five minutes.
+def poll_once(previous_uids):
+    """Dispatch only for newly detected unread mail.
 
-    Retain prior state on errors so the next poll retries instead of silently
-    treating a failed dispatch as a success.
+    Retain prior state on errors so the next poll retries a failed dispatch.
     """
     uids = unread_lgl_uids()
-    changed = bool(uids) and uids != previous_uids
-    due = last_dispatch is None or now - last_dispatch >= HEARTBEAT_SECONDS
-    if changed or due:
+    new_uids = uids - previous_uids
+    if new_uids:
         trigger_github_action()
-        print(f"CWKC update dispatched ({len(uids)} unread candidate messages).", flush=True)
-        last_dispatch = now
-    return uids, last_dispatch
+        print(f"CWKC update dispatched ({len(new_uids)} new unread messages).", flush=True)
+    return uids
 
 
 def main():
     if not all((EMAIL_ACCOUNT, EMAIL_PASSWORD, GITHUB_TOKEN)):
         raise SystemExit("Missing EMAIL_ACCOUNT, EMAIL_APP_PASSWORD or GITHUB_TOKEN")
-    if POLL_SECONDS < 1 or HEARTBEAT_SECONDS < 1:
-        raise SystemExit("Polling and dispatch intervals must be positive")
+    if POLL_SECONDS < 1:
+        raise SystemExit("Polling interval must be positive")
 
-    previous_uids, last_dispatch = frozenset(), None
+    previous_uids = frozenset()
     print(f"CWKC IMAP poller started; checking every {POLL_SECONDS}s.", flush=True)
     while True:
         try:
-            previous_uids, last_dispatch = poll_once(
-                previous_uids, last_dispatch, time.monotonic(),
-            )
+            previous_uids = poll_once(previous_uids)
         except Exception as exc:
             print(f"CWKC poll failed ({type(exc).__name__}); retrying.", flush=True)
         time.sleep(POLL_SECONDS)
