@@ -1,6 +1,6 @@
 # Operations
 
-CWKC production uses **scheduled GitHub Actions**, no separate VM or continuously running IMAP poller. The Hillels own financial reconciliation; the site only reports computed competition scores. Current launch and future tasks live in [GitHub issues](https://github.com/msaperst/cwkc-v2/issues), especially [#41](https://github.com/msaperst/cwkc-v2/issues/41).
+CWKC production uses an **always-on IMAP poller** to dispatch the existing GitHub Actions updater, plus Google Forms Sheet-change dispatches. The Hillels own financial reconciliation; the site only reports computed competition scores. Current launch and future tasks live in [GitHub issues](https://github.com/msaperst/cwkc-v2/issues), especially [#41](https://github.com/msaperst/cwkc-v2/issues/41).
 
 ## Access and configuration
 
@@ -17,16 +17,38 @@ Configure **Settings → Secrets and variables → Actions**. Do not store crede
 
 The service account needs **Editor** access to the private Donations worksheet and read access to the 2026 participation response Sheets. For photos, enable the Drive API and separately grant Viewer access to both private upload folders. Do not assume the connected human Google account's permissions also apply to the service account. The workflow's GitHub token publishes `cwkc-results` and Pages with scoped job permissions.
 
+## Run the IMAP poller
+
+Use an always-on machine (e.g. a NAS or Linux host) with Python 3.12+. The poller only **checks for unread messages and dispatches** the existing GitHub workflow: it never downloads message bodies, modifies Gmail flags, or writes to Sheets.
+
+1. Install `requests` and `python-dotenv` (both are in `scraper/requirements.txt`), ideally in a virtual environment.
+2. Put the following in the **untracked** `scraper/.env` file on that host (never commit it):
+
+   ```dotenv
+   EMAIL_ACCOUNT=your-cwkc-inbox@example.org
+   EMAIL_APP_PASSWORD=your-gmail-app-password
+   GITHUB_TOKEN=your-fine-grained-github-token
+   GITHUB_REPO=your-org/your-fork
+   IDLE_TIMEOUT_SECONDS=60
+   DISPATCH_INTERVAL_SECONDS=300
+   ```
+
+   Use a fine-grained GitHub token with **Contents: Read and write** for the target repository (required by the repository-dispatch API). The old `GITHUB_EVENT_TYPE=lgl-form-submission` setting is obsolete; the poller always sends the existing `sheet-change` event. Keep `scraper/.env` owner-readable only.
+3. From the repository root on that host, start `python -m scraper.pollEmail`. Run it under your normal always-on service manager (e.g. systemd with `Restart=always`), not an interactive terminal you will close. **Only one instance should run.**
+4. Verify a `repository_dispatch` run of [Update results from multiple locations](https://github.com/msaperst/cwkc-v2/actions/workflows/update.yml) appears immediately, then approximately every five minutes. The poller also dispatches promptly when new direct or forwarded LGL notifications arrive. Existing Forms triggers remain active.
+
+The GitHub job, not the poller, enforces season dates and `CWKC_INGESTION_ENABLED`. Outside the event window, periodic dispatches will normally skip scoring; stop the service after the event when periodic updates are no longer needed. If the host is offline, Sheets form triggers can still cause updates, but new email donations will wait for the poller or a manual run.
+
 ## Season timing and publishing
 
-Canonical dates/timezone are in `public/assets/config/season.json`. For 2026: **Nov 30 00:00 EST – Dec 7 20:00 EST**. The JavaScript countdown displays Eastern dates/times regardless of the viewer's local timezone; the Python ingester compares offset-aware instants. GitHub cron is **UTC**: review `update.yml`/`watchdog.yml` schedules whenever the season changes.
+Canonical dates/timezone are in `public/assets/config/season.json`. For 2026: **Nov 30 00:00 EST – Dec 7 20:00 EST**. The JavaScript countdown displays Eastern dates/times regardless of the viewer's local timezone; the Python ingester compares offset-aware instants. The GitHub watchdog remains scheduled (best effort); the importer is dispatched by the poller and Forms triggers.
 
 - `main`: reviewed code and a safe, zeroed starter `public/assets/csv/results.csv`.
 - `cwkc-results`: latest published snapshot; website deployments overlay this branch's CSV so code changes cannot reset a live scoreboard.
-- `update.yml`: GitHub schedule ~every 5 minutes during event (cron can be delayed); combines unread LGL ingestion and participation; only publishes changes. `sheet-change` repository dispatch may also wake it. **All score updates still pass the same date/kill-switch gate.**
+- `update.yml`: triggered by `sheet-change` repository dispatch from the IMAP poller and existing Forms Sheet triggers, or by manual dispatch. Combines unread LGL ingestion and participation; only publishes changes. **All score updates still pass the same date/kill-switch gate.**
 - `update.yml` also synchronizes approved images when `CWKC_PHOTOS_ENABLED=true`, including outside the scoring window. Both snapshots are stored on `cwkc-results`.
 - `deploy.yml`: publishes reviewed static site plus current scores and validated photos. See [photo moderation](photos.md).
-- `watchdog.yml`: checks ingestion heartbeat twice hourly during event, creates one operator issue for failures/staleness.
+- `watchdog.yml`: attempts a best-effort scheduled ingestion health check twice hourly during the event, creating one operator issue for failures/staleness. It is not the ingestion scheduler.
 - `test.yml`: Python/Jest/Playwright checks on PRs and `main`.
 
 ## Before kickoff
@@ -43,16 +65,16 @@ attribute for the next season.
 3. Ensure every eligible early LGL notification is **unread**; the normal importer searches unread direct and approved forwarded notifications. Do not mark processed mail unread without reconciliation.
 4. Run authorized read-only checks: `python -m scraper.getLglFormData --reconcile-only` from root; `python getGoogleFormData.py --dry-run` from `scraper/`. Verify the service account and target worksheet.
 5. Confirm `cwkc-results` has the intended prelaunch snapshot, the public site shows **“The Cup Starts In”**, and monitor/backup operators receive alerts.
-6. With organizer approval, set `CWKC_INGESTION_ENABLED=true` at the official kickoff **Nov 30 00:00 EST** (Nov 29 22:00 Arizona). The first scheduled tick is approximately **00:02 EST**, not a guaranteed exact execution time.
+6. Start the poller on an always-on host and verify a `repository_dispatch` run appears. With organizer approval, set `CWKC_INGESTION_ENABLED=true` at the official kickoff **Nov 30 00:00 EST** (Nov 29 22:00 Arizona). The next poller dispatch is then eligible to ingest.
 
 **Do not change dates or manually run the live importer to force a prelaunch ingestion.** The kill switch gates GitHub Actions; it does **not** prevent a developer with live credentials from running a mutating Python script.
 
 ## During the event
 
-- Inspect the **actual `schedule` event** and `recompute`/`deploy-results` jobs, not merely a green `check-window` gate. Confirm private Sheet IDs/counts, published CSV and live page match LGL's authoritative totals.
-- A CSV unchanged from the last run can be correct; GitHub cron can be delayed. The watchdog checks a successful ingestion heartbeat, not merely a new data commit.
+- Inspect the **actual `repository_dispatch` event** and `recompute`/`deploy-results` jobs, not merely a green `check-window` gate. Confirm private Sheet IDs/counts, published CSV and live page match LGL's authoritative totals.
+- A CSV unchanged from the last run can be correct; verify the poller is dispatching every five minutes and the workflow succeeds. The watchdog checks a successful ingestion heartbeat, not merely a new data commit.
 - Successfully persisted LGL messages are marked Seen. Source IDs dedupe direct/forwarded deliveries; a source-ID collision, malformed form, unreliable Sheets readback, or unconfirmed IMAP acknowledgement blocks incomplete publication.
-- Scheduled and `sheet-change` score updates share the same season gate; approved photos have an independent flag. Do not run a separate inbox poller.
+- Poller and Forms-triggered `sheet-change` updates share the same season gate; approved photos have an independent flag. Do not run multiple copies of the poller.
 
 ## Recover a Pages-only failure
 
