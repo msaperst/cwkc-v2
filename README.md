@@ -42,7 +42,6 @@ flowchart TB
     REVIEW -.-> APPROVAL
     APPROVAL -.-> DISPATCH
     DISPATCH -.-> PHOTOS["Forms importer: approved photos when enabled"]
-    POLLER --> PHOTOS
     APPROVAL --> PHOTOS
     PHOTOS --> CHANGED
 
