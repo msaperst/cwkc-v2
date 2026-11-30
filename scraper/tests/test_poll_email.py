@@ -1,5 +1,8 @@
 """No network needed: the poller only asks GitHub to run the existing scorer."""
+import runpy
 from unittest.mock import MagicMock, patch
+
+import pytest
 
 from scraper import pollEmail as poller
 
@@ -87,3 +90,82 @@ def test_invalid_imap_search_fails_closed_and_logs_out():
         else:
             assert False, "Expected IMAP error"
     mailbox.logout.assert_called_once()
+
+
+def test_select_failure_raises_and_logs_out():
+    mailbox = MagicMock()
+    mailbox.select.return_value = ("NO", [b""])
+    with patch.object(poller.imaplib, "IMAP4_SSL", return_value=mailbox):
+        with pytest.raises(RuntimeError, match="Mailbox could not be selected"):
+            poller.unread_lgl_uids()
+    mailbox.logout.assert_called_once()
+
+
+def test_logout_transport_error_does_not_hide_successful_search():
+    mailbox = MagicMock()
+    mailbox.select.return_value = ("OK", [b"1"])
+    mailbox.uid.side_effect = [("OK", [b"3"]), ("OK", [b""])]
+    mailbox.logout.side_effect = OSError("Connection dropped")
+    with patch.object(poller.imaplib, "IMAP4_SSL", return_value=mailbox):
+        assert poller.unread_lgl_uids() == frozenset({b"3"})
+    mailbox.logout.assert_called_once()
+
+
+def test_dispatch_reports_http_failure_without_leaking_token():
+    with patch.object(poller.requests, "post") as post:
+        post.return_value.status_code = 403
+        with pytest.raises(RuntimeError, match="HTTP 403") as exc:
+            poller.trigger_github_action()
+    assert "token" not in str(exc.value).casefold()
+
+
+def test_main_rejects_missing_credentials(monkeypatch):
+    monkeypatch.setattr(poller, "EMAIL_ACCOUNT", "")
+    with pytest.raises(SystemExit, match="Missing EMAIL_ACCOUNT"):
+        poller.main()
+
+
+def test_main_rejects_nonpositive_polling_interval(monkeypatch):
+    monkeypatch.setattr(poller, "EMAIL_ACCOUNT", "test@example.org")
+    monkeypatch.setattr(poller, "EMAIL_PASSWORD", "dummy")
+    monkeypatch.setattr(poller, "GITHUB_TOKEN", "dummy")
+    monkeypatch.setattr(poller, "POLL_SECONDS", 0)
+    with pytest.raises(SystemExit, match="Polling interval must be positive"):
+        poller.main()
+
+
+def test_main_preserves_state_and_retries_after_transient_error(monkeypatch, capsys):
+    monkeypatch.setattr(poller, "EMAIL_ACCOUNT", "test@example.org")
+    monkeypatch.setattr(poller, "EMAIL_PASSWORD", "dummy")
+    monkeypatch.setattr(poller, "GITHUB_TOKEN", "dummy")
+    monkeypatch.setattr(poller, "POLL_SECONDS", 2)
+    seen_states = []
+    sleep_calls = []
+
+    def fake_poll(state):
+        seen_states.append(state)
+        if len(seen_states) == 1:
+            return frozenset({b"11"})
+        raise OSError("Connection failed")
+
+    def fake_sleep(seconds):
+        sleep_calls.append(seconds)
+        if len(sleep_calls) == 2:
+            raise KeyboardInterrupt
+
+    monkeypatch.setattr(poller, "poll_once", fake_poll)
+    monkeypatch.setattr(poller.time, "sleep", fake_sleep)
+    with pytest.raises(KeyboardInterrupt):
+        poller.main()
+
+    assert seen_states == [frozenset(), frozenset({b"11"})]
+    assert sleep_calls == [2, 2]
+    assert "CWKC poll failed (OSError); retrying." in capsys.readouterr().out
+
+
+def test_module_entrypoint_calls_main_with_required_credentials(monkeypatch):
+    # Run the real __main__ guard without connecting to Gmail or GitHub.
+    for key in ("EMAIL_ACCOUNT", "EMAIL_APP_PASSWORD", "GITHUB_TOKEN"):
+        monkeypatch.setenv(key, "")
+    with pytest.raises(SystemExit, match="Missing EMAIL_ACCOUNT"):
+        runpy.run_path(poller.__file__, run_name="__main__")
