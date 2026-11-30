@@ -152,12 +152,11 @@ def test_deploy_never_replaces_active_scoreboard_with_main():
     assert "cwkc-results" in deploy
 
 
-def test_schedules_are_gate_protected_and_aligned_with_utc_cutoff():
+def test_dispatch_updates_are_gate_protected():
     workflow = (Path(__file__).resolve().parents[2] / ".github/workflows/update.yml").read_text()
-    assert "schedule:" in workflow
-    assert "cron: '2-59/5 * 30 11 *'" in workflow
-    assert "cron: '2-59/5 * 1-8 12 *'" in workflow
-    assert "cron: '59 0 8 12 *'" in workflow
+    assert "schedule:" not in workflow
+    assert "types: [sheet-change]" in workflow
+    assert "workflow_dispatch:" in workflow
     assert workflow.index("scoreboard_snapshot restore") < workflow.index("getLglFormData")
     assert workflow.index("Reject ingestion after cutoff") < workflow.index("scoreboard_snapshot restore")
     assert workflow.index("Reject publication after cutoff") < workflow.index("push origin HEAD:cwkc-results")
