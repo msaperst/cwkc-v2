@@ -30,14 +30,13 @@ Use an always-on machine (e.g. a NAS or Linux host) with Python 3.12+. The polle
    GITHUB_TOKEN=your-fine-grained-github-token
    GITHUB_REPO=your-org/your-fork
    IDLE_TIMEOUT_SECONDS=60
-   DISPATCH_INTERVAL_SECONDS=300
    ```
 
    Use a fine-grained GitHub token with **Contents: Read and write** for the target repository (required by the repository-dispatch API). The old `GITHUB_EVENT_TYPE=lgl-form-submission` setting is obsolete; the poller always sends the existing `sheet-change` event. Keep `scraper/.env` owner-readable only.
 3. From the repository root on that host, start `python -m scraper.pollEmail`. Run it under your normal always-on service manager (e.g. systemd with `Restart=always`), not an interactive terminal you will close. **Only one instance should run.**
-4. Verify a `repository_dispatch` run of [Update results from multiple locations](https://github.com/msaperst/cwkc-v2/actions/workflows/update.yml) appears immediately, then approximately every five minutes. The poller also dispatches promptly when new direct or forwarded LGL notifications arrive. Existing Forms triggers remain active.
+4. Verify a `repository_dispatch` run of [Update results from multiple locations](https://github.com/msaperst/cwkc-v2/actions/workflows/update.yml) appears **when new unread direct or forwarded LGL mail arrives** (or once on startup if matching unread mail is already waiting). The poller does not dispatch when the inbox is unchanged; GitHub's original cron remains the periodic fallback. Existing Forms triggers remain active.
 
-The GitHub job, not the poller, enforces season dates and `CWKC_INGESTION_ENABLED`. Outside the event window, periodic dispatches will normally skip scoring; stop the service after the event when periodic updates are no longer needed. If the host is offline, Forms triggers and the existing GitHub cron can still cause updates, although GitHub schedules may be delayed or skipped.
+The GitHub job, not the poller, enforces season dates and `CWKC_INGESTION_ENABLED`. Outside the event window, GitHub's scheduled runs still skip scoring; stop the poller after the event when new-mail updates are no longer needed. If the host is offline, Forms triggers and the existing GitHub cron can still cause updates, although GitHub schedules may be delayed or skipped.
 
 ## Season timing and publishing
 
@@ -65,7 +64,7 @@ attribute for the next season.
 3. Ensure every eligible early LGL notification is **unread**; the normal importer searches unread direct and approved forwarded notifications. Do not mark processed mail unread without reconciliation.
 4. Run authorized read-only checks: `python -m scraper.getLglFormData --reconcile-only` from root; `python getGoogleFormData.py --dry-run` from `scraper/`. Verify the service account and target worksheet.
 5. Confirm `cwkc-results` has the intended prelaunch snapshot, the public site shows **“The Cup Starts In”**, and monitor/backup operators receive alerts.
-6. Start the poller on an always-on host and verify a `repository_dispatch` run appears. With organizer approval, set `CWKC_INGESTION_ENABLED=true` at the official kickoff **Nov 30 00:00 EST** (Nov 29 22:00 Arizona). The next poller dispatch is then eligible to ingest.
+6. Start the poller on an always-on host and verify it dispatches when matching unread mail exists. With organizer approval, set `CWKC_INGESTION_ENABLED=true` at the official kickoff **Nov 30 00:00 EST** (Nov 29 22:00 Arizona). The next poller dispatch is then eligible to ingest.
 
 **Do not change dates or manually run the live importer to force a prelaunch ingestion.** The kill switch gates GitHub Actions; it does **not** prevent a developer with live credentials from running a mutating Python script.
 
