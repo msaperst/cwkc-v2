@@ -13,7 +13,7 @@
 
 ### Current production workflow
 
-The IMAP poller checks for unread notifications every minute and dispatches the existing `sheet-change` GitHub workflow **only when new unread mail appears**. Existing Forms Sheet triggers and GitHub's best-effort five-minute cron also trigger the **same** season-gated scoring and photo publication logic. Form-submit triggers also notify photo reviewers when configured.
+The IMAP poller checks for unread notifications every minute and dispatches the existing `sheet-change` GitHub workflow **whenever matching unread mail remains**. A successful dispatch is not an acknowledgement; the poller retries on each check until the importer marks the mail read. Existing Forms Sheet triggers and GitHub's best-effort five-minute cron also trigger the **same** season-gated scoring and photo publication logic. Form-submit triggers also notify photo reviewers when configured.
 
 ```mermaid
 flowchart TB
@@ -23,7 +23,7 @@ flowchart TB
     end
 
     subgraph updates["GitHub Actions: update.yml"]
-        POLLER["Always-on IMAP poller<br/>new unread mail only"] --> DISPATCH["sheet-change repository dispatch"]
+        POLLER["Always-on IMAP poller<br/>matching unread mail"] --> DISPATCH["sheet-change repository dispatch"]
         DISPATCH --> GATE{"Eastern event window<br/>AND ingestion enabled?"}
         CRON["GitHub cron<br/>best-effort fallback"] --> GATE
         GATE -->|No| SKIP["Skip ingestion"]
