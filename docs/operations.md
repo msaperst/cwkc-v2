@@ -34,7 +34,7 @@ Use an always-on machine (e.g. a NAS or Linux host) with Python 3.12+. The polle
 
    Use a fine-grained GitHub token with **Contents: Read and write** for the target repository (required by the repository-dispatch API). The old `GITHUB_EVENT_TYPE=lgl-form-submission` setting is obsolete; the poller always sends the existing `sheet-change` event. Keep `scraper/.env` owner-readable only.
 3. From the repository root on that host, start `python -m scraper.pollEmail`. Run it under your normal always-on service manager (e.g. systemd with `Restart=always`), not an interactive terminal you will close. **Only one instance should run.**
-4. Verify a `repository_dispatch` run of [Update results from multiple locations](https://github.com/msaperst/cwkc-v2/actions/workflows/update.yml) appears **when new unread direct or forwarded LGL mail arrives** (or once on startup if matching unread mail is already waiting). The poller does not dispatch when the inbox is unchanged; GitHub's original cron remains the periodic fallback. Existing Forms triggers remain active.
+4. Verify a `repository_dispatch` run of [Update results from multiple locations](https://github.com/msaperst/cwkc-v2/actions/workflows/update.yml) appears **on each check while any matching unread direct or forwarded LGL mail remains**, including on startup. A successful dispatch does not suppress later checks: only the importer acknowledges verified mail. An empty matching inbox produces a heartbeat but no dispatch. GitHub's original cron remains the periodic fallback. Existing Forms triggers remain active.
 
 The GitHub job, not the poller, enforces season dates and `CWKC_INGESTION_ENABLED`. Outside the event window, GitHub's scheduled runs still skip scoring; stop the poller after the event when new-mail updates are no longer needed. If the host is offline, Forms triggers and the existing GitHub cron can still cause updates, although GitHub schedules may be delayed or skipped.
 
@@ -73,7 +73,7 @@ attribute for the next season.
 - Inspect the **actual `repository_dispatch` event** and `recompute`/`deploy-results` jobs, not merely a green `check-window` gate. Confirm private Sheet IDs/counts, published CSV and live page match LGL's authoritative totals.
 - A CSV unchanged from the last run can be correct; verify the poller or GitHub cron is dispatching and the workflow succeeds. The watchdog checks a successful ingestion heartbeat, not merely a new data commit.
 - Successfully persisted LGL messages are marked Seen. Source IDs dedupe direct/forwarded deliveries; a source-ID collision, malformed form, unreliable Sheets readback, or unconfirmed IMAP acknowledgement blocks incomplete publication.
-- Poller and Forms-triggered `sheet-change` updates share the same season gate; approved photos have an independent flag. Do not run multiple copies of the poller.
+- Poller and Forms-triggered `sheet-change` updates share the same season gate; approved photos have an independent flag. Do not run multiple copies of the poller. Persistent unread mail can produce repeated dispatches; inspect the importer logs if the backlog does not clear. The workflow serializes updates and deduplicates by Submission ID.
 
 ## Recover a Pages-only failure
 
