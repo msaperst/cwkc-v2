@@ -60,17 +60,14 @@ def trigger_github_action():
         raise RuntimeError(f"GitHub dispatch returned HTTP {response.status_code}")
 
 
-def poll_once(previous_uids):
-    """Dispatch only for newly detected unread mail.
-
-    Retain prior state on errors so the next poll retries a failed dispatch.
-    """
+def poll_once():
+    """Dispatch whenever matching unread mail remains in the mailbox."""
     uids = unread_lgl_uids()
-    new_uids = uids - previous_uids
-    if new_uids:
+    if uids:
         trigger_github_action()
-        print(f"CWKC update dispatched ({len(new_uids)} new unread messages).", flush=True)
-    return uids
+        print(f"CWKC update dispatched ({len(uids)} unread messages).", flush=True)
+    else:
+        print("CWKC IMAP check OK; no unread LGL emails.", flush=True)
 
 
 def main():
@@ -79,11 +76,10 @@ def main():
     if POLL_SECONDS < 1:
         raise SystemExit("Polling interval must be positive")
 
-    previous_uids = frozenset()
     print(f"CWKC IMAP poller started; checking every {POLL_SECONDS}s.", flush=True)
     while True:
         try:
-            previous_uids = poll_once(previous_uids)
+            poll_once()
         except Exception as exc:
             print(f"CWKC poll failed ({type(exc).__name__}); retrying.", flush=True)
         time.sleep(POLL_SECONDS)

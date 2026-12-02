@@ -28,54 +28,47 @@ def test_dispatch_uses_current_workflow_event():
     assert post.call_args.kwargs["timeout"] == 15
 
 
-def test_no_unread_email_means_no_dispatch():
+def test_no_unread_email_means_no_dispatch(capsys):
     with (patch.object(poller, "unread_lgl_uids", return_value=frozenset()),
           patch.object(poller, "trigger_github_action") as dispatch):
-        state = poller.poll_once(frozenset())
-        state = poller.poll_once(state)
-    assert state == frozenset()
+        poller.poll_once()
+        poller.poll_once()
     dispatch.assert_not_called()
+    assert capsys.readouterr().out.count("no unread LGL emails") == 2
 
 
-def test_new_notification_dispatches_once_even_after_many_polls():
+def test_same_unread_notification_dispatches_on_every_poll(capsys):
     ids = frozenset({b"7"})
     with (patch.object(poller, "unread_lgl_uids", return_value=ids),
           patch.object(poller, "trigger_github_action") as dispatch):
-        state = poller.poll_once(frozenset())
-        state = poller.poll_once(state)
-        state = poller.poll_once(state)
-    assert state == ids
-    dispatch.assert_called_once()
+        for _ in range(3):
+            poller.poll_once()
+    assert dispatch.call_count == 3
+    assert capsys.readouterr().out.count("1 unread messages") == 3
 
 
-def test_only_new_uids_trigger_not_messages_marked_read():
-    old = frozenset({b"7", b"8"})
+def test_dispatches_until_all_matching_emails_are_read():
     with (patch.object(poller, "unread_lgl_uids", side_effect=[
-            frozenset({b"8"}), frozenset({b"8", b"9"})]),
+            frozenset({b"7", b"8"}), frozenset({b"8"}), frozenset(),
+            frozenset({b"8"})]),
           patch.object(poller, "trigger_github_action") as dispatch):
-        state = poller.poll_once(old)
-        assert state == frozenset({b"8"})
-        dispatch.assert_not_called()
-        state = poller.poll_once(state)
-    assert state == frozenset({b"8", b"9"})
-    dispatch.assert_called_once()
+        poller.poll_once()
+        poller.poll_once()
+        poller.poll_once()
+        assert dispatch.call_count == 2
+        poller.poll_once()
+        assert dispatch.call_count == 3
 
 
-def test_failed_dispatch_does_not_advance_state():
+def test_failed_dispatch_retries_same_unread_email():
     ids = frozenset({b"7"})
     with (patch.object(poller, "unread_lgl_uids", return_value=ids),
-          patch.object(poller, "trigger_github_action", side_effect=RuntimeError("fail"))):
-        try:
-            poller.poll_once(frozenset())
-        except RuntimeError:
-            pass
-        else:
-            assert False, "Expected retryable dispatch failure"
-    with (patch.object(poller, "unread_lgl_uids", return_value=ids),
-          patch.object(poller, "trigger_github_action") as dispatch):
-        state = poller.poll_once(frozenset())
-    assert state == ids
-    dispatch.assert_called_once()
+          patch.object(poller, "trigger_github_action",
+                       side_effect=[RuntimeError("fail"), None]) as dispatch):
+        with pytest.raises(RuntimeError, match="fail"):
+            poller.poll_once()
+        poller.poll_once()
+    assert dispatch.call_count == 2
 
 
 def test_invalid_imap_search_fails_closed_and_logs_out():
@@ -134,19 +127,18 @@ def test_main_rejects_nonpositive_polling_interval(monkeypatch):
         poller.main()
 
 
-def test_main_preserves_state_and_retries_after_transient_error(monkeypatch, capsys):
+def test_main_retries_after_transient_error(monkeypatch, capsys):
     monkeypatch.setattr(poller, "EMAIL_ACCOUNT", "test@example.org")
     monkeypatch.setattr(poller, "EMAIL_PASSWORD", "dummy")
     monkeypatch.setattr(poller, "GITHUB_TOKEN", "dummy")
     monkeypatch.setattr(poller, "POLL_SECONDS", 2)
-    seen_states = []
+    polls = []
     sleep_calls = []
 
-    def fake_poll(state):
-        seen_states.append(state)
-        if len(seen_states) == 1:
-            return frozenset({b"11"})
-        raise OSError("Connection failed")
+    def fake_poll():
+        polls.append(True)
+        if len(polls) == 1:
+            raise OSError("Connection failed")
 
     def fake_sleep(seconds):
         sleep_calls.append(seconds)
@@ -158,7 +150,7 @@ def test_main_preserves_state_and_retries_after_transient_error(monkeypatch, cap
     with pytest.raises(KeyboardInterrupt):
         poller.main()
 
-    assert seen_states == [frozenset(), frozenset({b"11"})]
+    assert len(polls) == 2
     assert sleep_calls == [2, 2]
     assert "CWKC poll failed (OSError); retrying." in capsys.readouterr().out
 
