@@ -2,6 +2,12 @@
   {
     "school": "uva",
     "category": "alumni_gatherings",
+    "src": "assets/photos/22b8c5dcdf54616c18865cfdf710b268cb6a3b0c0069d46d5c56486585545f78.jpg",
+    "alt": "Cville Alumni Gathering"
+  },
+  {
+    "school": "uva",
+    "category": "alumni_gatherings",
     "src": "assets/photos/3ad29da20af4c0065d172c4000eb57ea0e29ba8d4a5653dc25b32ab77670c320.jpg",
     "alt": "Stout Grand Central"
   },
@@ -10,5 +16,11 @@
     "category": "alumni_gatherings",
     "src": "assets/photos/41d92c8ba812ccb1a4e65bc9b5a3f533293075aad9899119ca5cf547c4374a2d.jpg",
     "alt": "Huntington, NY"
+  },
+  {
+    "school": "uva",
+    "category": "alumni_gatherings",
+    "src": "assets/photos/6cec9b94bad90fddb68b5f726c418f459112a8a285078c0de1ec3fb0c960a426.jpg",
+    "alt": "UVA BBall"
   }
 ]
