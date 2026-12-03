@@ -56,7 +56,7 @@ class EmailParser:
     WORK_REFERRAL_YES_VALUES: Set[str] = {
         "Yes",  # "Is this gift being matched by workplace?"
         "Yes! I'll go ahead and ask them",  # "Does your workplace match charitable giving?"
-        "I'm not sure, can you look into it for me?"  # VT requests follow-up
+        # Requests to investigate an uncertain match do not earn competition credit.
     }
 
     @staticmethod

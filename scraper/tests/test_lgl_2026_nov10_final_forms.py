@@ -162,7 +162,7 @@ def test_nov10_first_time_flags(school, fields, expected):
 
 
 @pytest.mark.parametrize("school,fields,expected", [
-    ("uva", UVA_FRONT, "true"),
+    ("uva", UVA_FRONT, "false"),
     ("vt", VT_FRONT, "true"),
     ("vt", VT_BACK, "false"),
     ("uva", UVA_BACK, "true"),

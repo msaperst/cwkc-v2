@@ -150,7 +150,7 @@ def test_safe_distinct_year_labels_normalize_multiaffiliation_and_vt_answers():
     assert record["status"] == "Alumni, Current Parent"
     assert record["graduation year"] == "2006"
     assert record["anonymous donation"] == "true"
-    assert record["work referral"] == "true"
+    assert record["work referral"] == "false"
     assert record["first time giver"] == "false"
     assert record["recurring payment"] == "false"
 
@@ -168,7 +168,7 @@ def test_vt_2026_one_time_anonymous_parent_alum_scores_without_double_count():
     assert vt["total_amount"] == 5
     assert vt["most_individual_donors"] == 1
     assert vt["most_money_families"] == 5
-    assert vt["most_alum_work_matched"] == 1
+    assert vt["most_alum_work_matched"] == 0
     assert vt["donor_names"] == ""
     assert vt["most_first_time_donors"] == 0
     assert vt["most_donors_class_2026"] == 0
