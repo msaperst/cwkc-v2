@@ -152,7 +152,7 @@ def test_actual_nov10_email_labels_normalize_without_failing(
 
 
 @pytest.mark.parametrize("school,fields,expected", [
-    ("uva", UVA_FRONT, "true"),
+    ("uva", UVA_FRONT, "false"),
     ("vt", VT_FRONT, "true"),
     ("vt", VT_BACK, "false"),
     ("uva", UVA_BACK, "false"),
