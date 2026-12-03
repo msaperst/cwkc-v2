@@ -113,16 +113,24 @@ def test_default_values_when_missing_fields(parser):
     assert result["total amount"] == "0.0"
 
 
-def test_work_referral_via_yes_field(parser):
+@pytest.mark.parametrize("answer, expected", [
+    ("Yes", "true"),
+    ("Yes! I'll go ahead and ask them", "true"),
+    ("I'm not sure, can you look into it for me?", "false"),
+    ("No", "false"),
+    ("This does not apply to me", "false"),
+    ("", "false"),
+])
+def test_work_referral_via_yes_field(parser, answer, expected):
     """Recognizes workplace matching fields."""
     email_data = {
         "I am a/an": "Alumni",
         "Total Amount": "$100",
-        "Does your workplace match charitable giving?": "Yes! I'll go ahead and ask them"
+        "Does your workplace match charitable giving?": answer
     }
     result = parser.normalize(email_data, source="vt-front")
 
-    assert result["work referral"] == "true"
+    assert result["work referral"] == expected
     assert result["first time giver"] == "false"
 
 
