@@ -52,5 +52,29 @@
     "category": "alumni_gatherings",
     "src": "assets/photos/efa51b0a5ede81a1b675734d00987051ff6fd0556326d9605f3152bfe08d9377.jpg",
     "alt": "Mission DuPont"
+  },
+  {
+    "school": "uva",
+    "category": "hanukkah_photos",
+    "src": "assets/photos/8eaf8fb0c9774edbe78c72853d831a8c418b681f89151cd630f09a03072aaf08.jpg",
+    "alt": "Weinbergs"
+  },
+  {
+    "school": "vt",
+    "category": "hanukkah_photos",
+    "src": "assets/photos/0625de45a359b787679fd023dfa8422d1a7c9ff643a1b89b6de7a03d2d81a044.jpg",
+    "alt": "Falks"
+  },
+  {
+    "school": "vt",
+    "category": "hanukkah_photos",
+    "src": "assets/photos/a8183332d6aa804b88128495823b7fc9f95fceb1188b6a9abcf3c069041c340f.jpg",
+    "alt": "Horwitzes"
+  },
+  {
+    "school": "vt",
+    "category": "hanukkah_photos",
+    "src": "assets/photos/bdb25a9e8b3ae8d8f6c273527d7cb22f49e3cebd578e39d43e788f870dcc7578.jpg",
+    "alt": "Thompsons"
   }
 ]
