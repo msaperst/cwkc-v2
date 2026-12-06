@@ -56,6 +56,12 @@
   {
     "school": "uva",
     "category": "hanukkah_photos",
+    "src": "assets/photos/833ada0cbb5aa0cae2356b98b3995fac4fea37cd7350d4f49f8545884b623b50.jpg",
+    "alt": "Silvers"
+  },
+  {
+    "school": "uva",
+    "category": "hanukkah_photos",
     "src": "assets/photos/8eaf8fb0c9774edbe78c72853d831a8c418b681f89151cd630f09a03072aaf08.jpg",
     "alt": "Weinbergs"
   },
