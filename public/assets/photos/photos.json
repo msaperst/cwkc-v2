@@ -20,6 +20,12 @@
   {
     "school": "uva",
     "category": "alumni_gatherings",
+    "src": "assets/photos/3d8955d5758f9e38f7a39a327def35d18e8f69f5ebcb0aff38d83136763133c8.jpg",
+    "alt": "Falls Church"
+  },
+  {
+    "school": "uva",
+    "category": "alumni_gatherings",
     "src": "assets/photos/41d92c8ba812ccb1a4e65bc9b5a3f533293075aad9899119ca5cf547c4374a2d.jpg",
     "alt": "Huntington, NY"
   },
@@ -34,5 +40,17 @@
     "category": "alumni_gatherings",
     "src": "assets/photos/a1a200b4065dc8956ad6b0ecb58b495a8342d1e90245c81c73b64ec53204a423.jpg",
     "alt": "Fialkow Family Cruise"
+  },
+  {
+    "school": "vt",
+    "category": "alumni_gatherings",
+    "src": "assets/photos/c1e6d3e50af1739da9c86d82a7535059bfaaac2b1e23bc75f3b5a985a414c9d5.jpg",
+    "alt": "Mission DuPont"
+  },
+  {
+    "school": "vt",
+    "category": "alumni_gatherings",
+    "src": "assets/photos/efa51b0a5ede81a1b675734d00987051ff6fd0556326d9605f3152bfe08d9377.jpg",
+    "alt": "Mission DuPont"
   }
 ]
