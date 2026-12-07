@@ -98,6 +98,18 @@
   {
     "school": "vt",
     "category": "hanukkah_photos",
+    "src": "assets/photos/409a96dd15a02b377478a0e7ebf7846fc9082da9f6d6232c5e8df92d17fcc0a2.jpg",
+    "alt": "Herring"
+  },
+  {
+    "school": "vt",
+    "category": "hanukkah_photos",
+    "src": "assets/photos/9e92f2a574d576830f02aba3e2514e86a45a8220b178f12c74040639729e7914.jpg",
+    "alt": "Kugler"
+  },
+  {
+    "school": "vt",
+    "category": "hanukkah_photos",
     "src": "assets/photos/a8183332d6aa804b88128495823b7fc9f95fceb1188b6a9abcf3c069041c340f.jpg",
     "alt": "Horwitzes"
   },
@@ -106,5 +118,17 @@
     "category": "hanukkah_photos",
     "src": "assets/photos/bdb25a9e8b3ae8d8f6c273527d7cb22f49e3cebd578e39d43e788f870dcc7578.jpg",
     "alt": "Thompsons"
+  },
+  {
+    "school": "vt",
+    "category": "hanukkah_photos",
+    "src": "assets/photos/c19510ccd95dc2f41b2682d7680341119e57f890a91a3c540d5251b3641bbc83.jpg",
+    "alt": "Spytek"
+  },
+  {
+    "school": "vt",
+    "category": "hanukkah_photos",
+    "src": "assets/photos/f749c7b96dcf80355f2a87901beff364c45dfd273fa5296bb43283d848f04c5b.jpg",
+    "alt": "Moskowitz"
   }
 ]
